@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>QuadraSum Versus.</title>
+<style>
+  :root {
+    --bg: #153829;
+    --bg-dark: #0e261c;
+    --card-bg: #f1efe9;
+    --red: #c62828;
+    --black: #1c1c1c;
+    --accent: #f5b942;
+    --card-w: clamp(46px, 6vw, 62px);
+    --card-h: calc(var(--card-w) * 1.4);
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at center, #1d4d38 0%, var(--bg) 65%, var(--bg-dark) 100%);
+    color: #f3f6f4;
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  }
+  #app {
+    width: 100%;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: rgba(0,0,0,0.35);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  select, button {
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.28);
+    background: #2b634b;
+    color: #fff;
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: #161616; font-weight: 700; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  #table {
+    position: relative;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 左側：ステータス＋今ターンのログ＋山札/捨て札枚数 */
+  #sidePanel {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: clamp(175px, 23vw, 250px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 20;
+  }
+  #statusBox {
+    background: rgba(0,0,0,0.42);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #slotChance {
+    display: none;
+    margin-top: 4px;
+    color: #ffe066;
+    font-size: 13px;
+  }
+  #logBox {
+    background: rgba(0,0,0,0.48);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 120px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+  .prev-gain {
+    color: #9ff7c2;
+    border-bottom: 1px dashed rgba(255,255,255,0.22);
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+    font-size: 13px;
+  }
+  #pileTextBox {
+    background: rgba(0,0,0,0.38);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  /* 上部CPU群 */
+  #cpuArea {
+    display: flex;
+    justify-content: center;
+    gap: 22px;
+    padding: 8px 12px 2px;
+    flex-wrap: wrap;
+  }
+  .cpu-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.25);
+  }
+  .cpu-box.active { outline: 2px solid var(--accent); }
+  .cpu-meta { font-size: 12px; }
+  .cpu-cards { display: flex; gap: 2px; margin-top: 2px; }
+  .mini-back {
+    width: 14px;
+    height: 20px;
+    background: #274c77;
+    border: 1px solid #cfd8dc;
+    border-radius: 2px;
+  }
+
+  /* 中央の場（各列1枚＋他○枚表示、距離調整済み） */
+  #centerField {
+    position: absolute;
+    left: 50%;
+    top: 53%;
+    transform: translate(-50%, -50%);
+    width: calc(var(--card-w) * 5.2);
+    height: calc(var(--card-h) * 3.8);
+  }
+  .col-slot {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .col-slot.target { outline: 2px solid var(--accent); border-radius: 3px; }
+  .col-slot[data-dir="up"]    { top: 0; left: 50%; transform: translateX(-50%); flex-direction: column; }
+  .col-slot[data-dir="down"]  { bottom: 0; left: 50%; transform: translateX(-50%); flex-direction: column-reverse; }
+  .col-slot[data-dir="left"]  { left: 0; top: 50%; transform: translateY(-50%); flex-direction: row; }
+  .col-slot[data-dir="right"] { right: 0; top: 50%; transform: translateY(-50%); flex-direction: row-reverse; }
+
+  .afterimage {
+    font-size: 10px;
+    color: #e8f5ee;
+    background: rgba(255,255,255,0.16);
+    border: 1px dashed rgba(255,255,255,0.5);
+    padding: 1px 5px;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+
+  #centerCards {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: var(--card-w);
+    height: var(--card-h);
+  }
+  .extra-rot {
+    position: absolute;
+    inset: 0;
+    transform: rotate(90deg);
+    opacity: 0.92;
+  }
+
+  .card {
+    width: var(--card-w);
+    height: var(--card-h);
+    background: var(--card-bg);
+    color: var(--black);
+    border: 1px solid #222;
+    border-radius: 2px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 3px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .card.red { color: var(--red); }
+  .card.selected {
+    transform: translateY(-8px);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .card-mid { text-align: center; font-size: calc(var(--card-w) * 0.4); line-height: 1; }
+  .card-corner { font-size: calc(var(--card-w) * 0.22); line-height: 1; font-weight: 500; }
+  .card-corner.bot { text-align: right; transform: rotate(180deg); }
+
+  /* 13段メーター＋中央札ポインタ */
+  .meter-wrap {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    height: 68px;
+  }
+  .meter-ptr-col {
+    position: relative;
+    width: 14px;
+  }
+  .meter-ptr {
+    position: absolute;
+    right: 0;
+    transform: translateY(-50%);
+    font-size: 10px;
+    color: var(--accent);
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .meter {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 1px;
+    height: 100%;
+    width: 14px;
+    background: rgba(0,0,0,0.45);
+    padding: 1px;
+    border-radius: 2px;
+  }
+  .meter div { flex: 1; background: rgba(255,255,255,0.18); position: relative; }
+  .meter div.on { background: #3be07e; }
+  .meter div.dead { background: #707875; }
+  .meter div.target-row {
+    outline: 2px solid var(--accent);
+    z-index: 2;
+  }
+
+  /* 下部：人間手札 */
+  #humanArea {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 6px 12px 10px;
+    background: rgba(0,0,0,0.22);
+  }
+  #humanHand { display: flex; gap: 6px; }
+  #humanHand .card { cursor: pointer; }
+
+  .overlay-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.74);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+  }
+  .overlay-modal.open { display: flex; }
+  .modal-card {
+    background: #18382a;
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 20px 24px;
+    border-radius: 6px;
+    min-width: 300px;
+    text-align: center;
+  }
+  .modal-actions {
+    margin-top: 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <strong>QuadraSum Versus.</strong>
+    <div class="controls">
+      <button id="btnTopJA">日本語</button>
+      <button id="btnTopEN">EN</button>
+      <label style="font-size:13px;"><span id="lblPlayers">人数</span>:
+        <select id="playerCount">
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+        </select>
+      </label>
+      <button id="btnStart" class="primary">リセット</button>
+    </div>
+  </div>
+
+  <div id="table">
+    <div id="cpuArea"></div>
+
+    <div id="sidePanel">
+      <div id="statusBox">
+        <div id="turnStatus">待機中</div>
+        <div id="slotChance">スロットチャンス</div>
+      </div>
+      <div id="pileTextBox">
+        <span id="deckText">山札: 0枚</span>
+        <span id="discardText">捨て札: 0枚</span>
+      </div>
+      <div id="logBox"></div>
+    </div>
+
+    <div id="centerField">
+      <div class="col-slot" data-dir="up" id="col-up"></div>
+      <div class="col-slot" data-dir="down" id="col-down"></div>
+      <div class="col-slot" data-dir="left" id="col-left"></div>
+      <div class="col-slot" data-dir="right" id="col-right"></div>
+      <div id="centerCards"></div>
+    </div>
+  </div>
+
+  <div id="humanArea">
+    <button id="btnPass">パス</button>
+    <div id="humanHand"></div>
+    <div class="meter-wrap" id="meterWrap-0"></div>
+    <div id="humanScore" style="font-size:13px;font-weight:600;">0/13</div>
+  </div>
+</div>
+
+<!-- 開始画面 -->
+<div class="overlay-modal open" id="startModal">
+  <div class="modal-card">
+    <h2 style="margin:0 0 8px;color:#f5b942;">QuadraSum Versus.</h2>
+    <p id="startSub" style="margin:0 0 14px;font-size:14px;color:#dce8e2;">
+      シンプル確認版（ディーラー：あなた固定 / CPU：弱・遅）
+    </p>
+    <div style="margin-bottom:14px;">
+      <button id="btnStartJA">日本語</button>
+      <button id="btnStartEN">English</button>
+    </div>
+    <button id="btnBeginGame" class="primary" style="font-size:15px;padding:8px 20px;">ゲームを始める</button>
+  </div>
+</div>
+
+<!-- 終了画面 -->
+<div class="overlay-modal" id="endBanner">
+  <div class="modal-card" style="text-align:left;">
+    <h3 id="endTitle" style="margin:0 0 8px;color:#f5b942;">ゲーム終了</h3>
+    <div id="endResult" style="font-size:14px;line-height:1.6;"></div>
+    <div class="modal-actions">
+      <button id="btnFinishToStart">終わる</button>
+      <button id="btnRestart" class="primary">もう一度</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SUITS = [
+    { s: "♠", r: false },
+    { s: "♥", r: true },
+    { s: "♦", r: true },
+    { s: "♣", r: false }
+  ];
+  const DIRS = ["up", "right", "down", "left"];
+  const valLabel = (v) => (v === 1 ? "A" : v === 11 ? "J" : v === 12 ? "Q" : v === 13 ? "K" : String(v));
+
+  const I18N = {
+    ja: {
+      players: "人数",
+      reset: "リセット",
+      pass: "パス",
+      startSub: "シンプル確認版（ディーラー：あなた固定 / CPU：弱・遅）",
+      begin: "ゲームを始める",
+      endTitle: "ゲーム終了",
+      finish: "終わる",
+      restart: "もう一度",
+      waiting: "待機中",
+      normalTurn: "通常ターン",
+      extraTurn: "追加ターン",
+      turnLabel: "手番",
+      you: "あなた",
+      cpu: (i) => `CPU ${i}`,
+      slotChance: "スロットチャンス",
+      deck: (n) => `山札: ${n}枚`,
+      discard: (n) => `捨て札: ${n}枚`,
+      prevGain: (t) => `前ターン獲得: ${t}`,
+      dupOnly: "重複のみ",
+      dirName: { up: "上", right: "右", down: "下", left: "左" },
+      otherCount: (n) => `他${n}枚`,
+      gotShort: (n) => `獲得: ${n}/13`,
+      leadTag: "先",
+      dealerLog: "ディーラー: あなた（固定）",
+      passLog: (name) => `${name}: パス`,
+      slotLog: (name, v) => `${name}: スロット(${v})`,
+      playLog: (name, v, dir) => `${name}: ${v}→${dir}`,
+      privLog: (name) => `先手特権: ${name}`,
+      extraStartLog: "追加ターン開始",
+      allPassRefillLog: "全員パス→中央補充",
+      dealLog: "各1枚配布",
+      newTurnLog: (name) => `新ターン / 手番: ${name}`,
+      drawWin: (names) => `${names} の引き分け！`,
+      win: (name) => `${name} の勝利！`
+    },
+    en: {
+      players: "Players",
+      reset: "Reset",
+      pass: "Pass",
+      startSub: "Simple Preview (Fixed Dealer: You / CPU: Weak & Slow)",
+      begin: "Start Game",
+      endTitle: "Game Over",
+      finish: "Exit",
+      restart: "Play Again",
+      waiting: "Ready",
+      normalTurn: "Normal Turn",
+      extraTurn: "Extra Turn",
+      turnLabel: "Turn",
+      you: "You",
+      cpu: (i) => `CPU ${i}`,
+      slotChance: "Slot Chance",
+      deck: (n) => `Deck: ${n}`,
+      discard: (n) => `Discard: ${n}`,
+      prevGain: (t) => `Last Capture: ${t}`,
+      dupOnly: "duplicates only",
+      dirName: { up: "Up", right: "Right", down: "Down", left: "Left" },
+      otherCount: (n) => `+${n}`,
+      gotShort: (n) => `Got: ${n}/13`,
+      leadTag: "Lead",
+      dealerLog: "Dealer: You (fixed)",
+      passLog: (name) => `${name}: Pass`,
+      slotLog: (name, v) => `${name}: Slot (${v})`,
+      playLog: (name, v, dir) => `${name}: ${v} -> ${dir}`,
+      privLog: (name) => `Lead Privilege: ${name}`,
+      extraStartLog: "Extra Turn started",
+      allPassRefillLog: "All passed -> Refill Center",
+      dealLog: "Dealt 1 card each",
+      newTurnLog: (name) => `New Turn / Turn: ${name}`,
+      drawWin: (names) => `Draw: ${names}!`,
+      win: (name) => `${name} wins!`
+    }
+  };
+
+  let lang = "ja";
+  let state = null;
+  let busy = false;
+  let ended = false;
+  let selectedIdx = null;
+  let gameGen = 0;
+
+  const $ = (id) => document.getElementById(id);
+  const T = () => I18N[lang];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const playerName = (i) => (i === 0 ? T().you : T().cpu(i));
+
+  function applyLangUI() {
+    const t = T();
+    $("lblPlayers").textContent = t.players;
+    $("btnStart").textContent = t.reset;
+    $("btnPass").textContent = t.pass;
+    $("startSub").textContent = t.startSub;
+    $("btnBeginGame").textContent = t.begin;
+    $("endTitle").textContent = t.endTitle;
+    $("btnFinishToStart").textContent = t.finish;
+    $("btnRestart").textContent = t.restart;
+    $("slotChance").textContent = t.slotChance;
+    if (!state) $("turnStatus").textContent = t.waiting;
+
+    const isJA = lang === "ja";
+    $("btnTopJA").classList.toggle("primary", isJA);
+    $("btnTopEN").classList.toggle("primary", !isJA);
+    $("btnStartJA").classList.toggle("primary", isJA);
+    $("btnStartEN").classList.toggle("primary", !isJA);
+
+    if (state) {
+      render();
+      renderLogBox();
+      if (ended) renderEndResult();
+    }
+  }
+
+  function makeDeck() {
+    const deck = [];
+    for (const s of SUITS) {
+      for (let v = 1; v <= 13; v++) deck.push({ v, suit: s.s, red: s.r });
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  function renderCard(card, extraClass = "") {
+    const el = document.createElement("div");
+    el.className = `card ${card.red ? "red" : ""} ${extraClass}`;
+    const l = valLabel(card.v);
+    el.innerHTML = `<div class="card-corner">${l}${card.suit}</div><div class="card-mid">${card.suit}</div><div class="card-corner bot">${l}${card.suit}</div>`;
+    return el;
+  }
+
+  function formatGainRecord(rec) {
+    if (!rec) return "";
+    const name = playerName(rec.playerIdx);
+    const body = rec.labels.length ? rec.labels.join(",") : T().dupOnly;
+    return `${name}: ${body}`;
+  }
+
+  function formatLogEntry(entry) {
+    const t = T();
+    switch (entry.type) {
+      case "dealer": return t.dealerLog;
+      case "pass": return t.passLog(playerName(entry.playerIdx));
+      case "slot": return t.slotLog(playerName(entry.playerIdx), entry.val);
+      case "play": return t.playLog(playerName(entry.playerIdx), entry.val, t.dirName[entry.dir]);
+      case "priv": return t.privLog(playerName(entry.playerIdx));
+      case "extraStart": return t.extraStartLog;
+      case "allPassRefill": return t.allPassRefillLog;
+      case "deal": return t.dealLog;
+      case "newTurn": return t.newTurnLog(playerName(entry.playerIdx));
+      default: return "";
+    }
+  }
+
+  function renderLogBox() {
+    if (!state) return;
+    const prevText = formatGainRecord(state.prevGain);
+    const prev = prevText
+      ? `<div class="prev-gain">${T().prevGain(prevText)}</div>`
+      : "";
+    const body = state.logs.map((e) => `<div>${formatLogEntry(e)}</div>`).join("");
+    $("logBox").innerHTML = prev + body;
+  }
+
+  function logTurn(entry) {
+    state.logs.push(entry);
+    renderLogBox();
+  }
+
+  function resetTurnLog() {
+    state.logs = [];
+    renderLogBox();
+  }
+
+  function activeCenter() {
+    return state.extraCenter || state.center;
+  }
+
+  function topCard(dir) {
+    const col = state.cols[dir];
+    return col.length ? col[col.length - 1] : null;
+  }
+
+  function canCalc(cardV, baseV, centerV) {
+    return baseV + cardV === centerV || baseV - cardV === centerV || cardV - baseV === centerV;
+  }
+
+  function wouldSlot(cardV, dir) {
+    const c = activeCenter();
+    if (!c || cardV !== c.v) return false;
+    if (dir === "up" && topCard("down")?.v === c.v) return true;
+    if (dir === "down" && topCard("up")?.v === c.v) return true;
+    if (dir === "left" && topCard("right")?.v === c.v) return true;
+    if (dir === "right" && topCard("left")?.v === c.v) return true;
+    return false;
+  }
+
+  function isVertSlot() {
+    const c = activeCenter(), u = topCard("up"), d = topCard("down");
+    return !!(c && u && d && c.v === u.v && c.v === d.v);
+  }
+
+  function isHorzSlot() {
+    const c = activeCenter(), l = topCard("left"), r = topCard("right");
+    return !!(c && l && r && c.v === l.v && c.v === r.v);
+  }
+
+  function faceUpCount(v) {
+    let n = 0;
+    if (state.center?.v === v) n++;
+    if (state.extraCenter?.v === v) n++;
+    for (const d of DIRS) for (const c of state.cols[d]) if (c.v === v) n++;
+    for (const p of state.players) if (p.got.has(v)) n++;
+    return n;
+  }
+
+  function startGame() {
+    gameGen += 1;
+    $("startModal").classList.remove("open");
+    ended = false;
+    busy = false;
+    selectedIdx = null;
+    $("endBanner").classList.remove("open");
+
+    const count = Number($("playerCount").value);
+    const players = Array.from({ length: count }, (_, i) => ({
+      id: i,
+      hand: [],
+      got: new Set(),
+      passed: false
+    }));
+
+    const deck = makeDeck();
+    const center = deck.pop();
+    const cols = { up: [], right: [], down: [], left: [] };
+    for (const d of DIRS) cols[d].push(deck.pop());
+
+    for (let r = 0; r < 4; r++) {
+      for (let i = 0; i < count; i++) {
+        players[i % count].hand.push(deck.pop());
+      }
+    }
+
+    state = {
+      players,
+      dealerIdx: 0,
+      markerIdx: 0,
+      turnIdx: 0,
+      deck,
+      discardCount: 0,
+      center,
+      extraCenter: null,
+      cols,
+      lastPlayed: null,
+      slotOwner: null,
+      privilege: false,
+      extraTurn: false,
+      turnHasStarterPass: false,
+      prevGain: null,
+      logs: []
+    };
+
+    resetTurnLog();
+    logTurn({ type: "dealer" });
+    render();
+    maybeCpu(gameGen);
+  }
+
+  function getMoves(pIdx) {
+    if (!state || state.turnHasStarterPass) return [];
+    const p = state.players[pIdx];
+    const c = activeCenter();
+    if (!c) return [];
+    const res = [];
+    p.hand.forEach((card, hIdx) => {
+      if (!state.lastPlayed) {
+        for (const d of DIRS) {
+          const top = topCard(d);
+          if (top && canCalc(card.v, top.v, c.v)) res.push({ hIdx, dir: d, type: "calc" });
+          if (wouldSlot(card.v, d)) res.push({ hIdx, dir: d, type: "slot" });
+        }
+      } else {
+        const td = state.lastPlayed.dir;
+        const tc = state.lastPlayed.card;
+        if (canCalc(card.v, tc.v, c.v)) res.push({ hIdx, dir: td, type: "calc" });
+        for (const d of DIRS) if (wouldSlot(card.v, d)) res.push({ hIdx, dir: d, type: "slot" });
+      }
+    });
+    return res;
+  }
+
+  function renderMeterWrap(wrapEl, player) {
+    const c = activeCenter();
+    const targetV = c ? c.v : 1;
+    const pct = ((13 - targetV + 0.5) / 13) * 100;
+    const hasTarget = player.got.has(targetV);
+
+    const ptrCol = document.createElement("div");
+    ptrCol.className = "meter-ptr-col";
+    ptrCol.innerHTML = `<div class="meter-ptr" style="top:${pct}%">${hasTarget ? "✓" : "▶"}</div>`;
+
+    const meter = document.createElement("div");
+    meter.className = "meter";
+    for (let v = 1; v <= 13; v++) {
+      const bar = document.createElement("div");
+      if (player.got.has(v)) bar.classList.add("on");
+      else if (faceUpCount(v) >= 4) bar.classList.add("dead");
+      if (v === targetV) bar.classList.add("target-row");
+      meter.appendChild(bar);
+    }
+    wrapEl.innerHTML = "";
+    wrapEl.appendChild(ptrCol);
+    wrapEl.appendChild(meter);
+  }
+
+  function renderColumn(dir) {
+    const slot = $(`col-${dir}`);
+    slot.innerHTML = "";
+    slot.classList.toggle("target", !!(state.lastPlayed && state.lastPlayed.dir === dir));
+    const col = state.cols[dir];
+    if (col.length === 0) return;
+
+    slot.appendChild(renderCard(col[col.length - 1]));
+    if (col.length >= 2) {
+      const af = document.createElement("div");
+      af.className = "afterimage";
+      af.textContent = T().otherCount(col.length - 1);
+      slot.appendChild(af);
+    }
+  }
+
+  function render() {
+    if (!state) return;
+    const t = T();
+
+    const hp = state.players[0];
+    if (selectedIdx !== null && (selectedIdx < 0 || selectedIdx >= hp.hand.length)) {
+      selectedIdx = null;
+    }
+
+    $("deckText").textContent = t.deck(state.deck.length);
+    $("discardText").textContent = t.discard(state.discardCount);
+
+    const c = activeCenter();
+    const u = topCard("up")?.v, d = topCard("down")?.v, l = topCard("left")?.v, r = topCard("right")?.v;
+    const chance = c && (((u === c.v && d !== c.v) || (d === c.v && u !== c.v)) || ((l === c.v && r !== c.v) || (r === c.v && l !== c.v)));
+    $("slotChance").style.display = chance ? "block" : "none";
+    $("turnStatus").textContent = `${state.extraTurn ? t.extraTurn : t.normalTurn} / ${t.turnLabel}: ${playerName(state.turnIdx)}`;
+
+    const cpuArea = $("cpuArea");
+    cpuArea.innerHTML = "";
+    for (let i = 1; i < state.players.length; i++) {
+      const p = state.players[i];
+      const box = document.createElement("div");
+      box.className = `cpu-box ${state.turnIdx === i ? "active" : ""}`;
+      const mWrap = document.createElement("div");
+      mWrap.className = "meter-wrap";
+      renderMeterWrap(mWrap, p);
+      box.innerHTML = `<div class="cpu-meta"><div>${playerName(i)}${state.markerIdx === i ? ` [${t.leadTag}]` : ""}</div><div>${t.gotShort(p.got.size)}</div><div class="cpu-cards">${p.hand.map(() => `<span class="mini-back"></span>`).join("")}</div></div>`;
+      box.appendChild(mWrap);
+      cpuArea.appendChild(box);
+    }
+
+    const cc = $("centerCards");
+    cc.innerHTML = "";
+    if (state.center) cc.appendChild(renderCard(state.center));
+    if (state.extraCenter) cc.appendChild(renderCard(state.extraCenter, "extra-rot"));
+
+    for (const dir of DIRS) {
+      renderColumn(dir);
+      $(`col-${dir}`).onclick = () => onClickCol(dir);
+    }
+
+    const hw = $("humanHand");
+    hw.innerHTML = "";
+    hp.hand.forEach((card, idx) => {
+      const el = renderCard(card, selectedIdx === idx ? "selected" : "");
+      el.onclick = () => {
+        if (busy || ended || state.turnIdx !== 0) return;
+        if (state.turnHasStarterPass) {
+          state.turnHasStarterPass = false;
+        }
+        selectedIdx = selectedIdx === idx ? null : idx;
+        render();
+      };
+      hw.appendChild(el);
+    });
+    renderMeterWrap($("meterWrap-0"), hp);
+    $("humanScore").textContent = `${hp.got.size}/13${state.markerIdx === 0 ? ` [${t.leadTag}]` : ""}`;
+    $("btnPass").disabled = busy || ended || state.turnIdx !== 0;
+  }
+
+  async function onClickCol(dir) {
+    if (busy || ended || state.turnIdx !== 0 || selectedIdx === null) return;
+    if (state.turnHasStarterPass) return;
+    const moves = getMoves(0).filter((m) => m.hIdx === selectedIdx && m.dir === dir);
+    if (!moves.length) return;
+    const chosen = moves.find((m) => m.type === "slot") || moves[0];
+    const hIdx = selectedIdx;
+    selectedIdx = null;
+    await playCard(0, hIdx, dir, chosen.type, gameGen);
+  }
+
+  $("btnPass").onclick = async () => {
+    if (busy || ended || state.turnIdx !== 0) return;
+    selectedIdx = null;
+    await doPass(0, gameGen);
+  };
+
+  async function playCard(pIdx, hIdx, dir, type, gen) {
+    if (gen !== gameGen || ended || !state) return;
+    if (state.turnHasStarterPass) {
+      await doPass(pIdx, gen);
+      return;
+    }
+    busy = true;
+    const p = state.players[pIdx];
+    const card = p.hand.splice(hIdx, 1)[0];
+    state.cols[dir].push(card);
+
+    if (type === "slot") {
+      state.slotOwner = { playerIdx: pIdx, axis: (dir === "up" || dir === "down") ? "v" : "h" };
+      logTurn({ type: "slot", playerIdx: pIdx, val: valLabel(card.v) });
+    } else {
+      if (state.slotOwner) {
+        if (state.slotOwner.axis === "v" && !isVertSlot()) state.slotOwner = null;
+        if (state.slotOwner.axis === "h" && !isHorzSlot()) state.slotOwner = null;
+      }
+      logTurn({ type: "play", playerIdx: pIdx, val: valLabel(card.v), dir });
+    }
+    state.lastPlayed = { playerIdx: pIdx, dir, card };
+    render();
+    await sleep(300);
+    if (gen !== gameGen || ended) return;
+
+    if (state.privilege) {
+      state.privilege = false;
+      await resolveWin(gen);
+      return;
+    }
+
+    const nextIdx = (pIdx + 1) % state.players.length;
+    if (nextIdx === state.markerIdx) {
+      if (state.lastPlayed.playerIdx !== state.markerIdx && !state.players[state.markerIdx].passed) {
+        state.privilege = true;
+        state.turnIdx = state.markerIdx;
+        selectedIdx = null;
+        logTurn({ type: "priv", playerIdx: state.markerIdx });
+        busy = false;
+        render();
+        maybeCpu(gen);
+      } else {
+        await resolveWin(gen);
+      }
+    } else {
+      state.turnIdx = nextIdx;
+      selectedIdx = null;
+      busy = false;
+      render();
+      maybeCpu(gen);
+    }
+  }
+
+  async function doPass(pIdx, gen) {
+    if (gen !== gameGen || ended || !state) return;
+    busy = true;
+    const p = state.players[pIdx];
+    logTurn({ type: "pass", playerIdx: pIdx });
+
+    if (state.privilege) {
+      state.privilege = false;
+      await resolveWin(gen);
+      return;
+    }
+
+    if (!state.lastPlayed) {
+      p.passed = true;
+      state.turnHasStarterPass = true;
+      state.markerIdx = (state.markerIdx + 1) % state.players.length;
+      state.turnIdx = state.markerIdx;
+      selectedIdx = null;
+
+      if (state.markerIdx === state.dealerIdx) {
+        dealOneEach();
+      }
+
+      if (state.players.every((pl) => pl.passed)) {
+        if (!state.extraTurn) {
+          state.extraTurn = true;
+          resetFlags();
+          let drawn = null;
+          while (state.deck.length > 0) {
+            const c = state.deck.pop();
+            if (state.center && c.v === state.center.v) state.discardCount++;
+            else { drawn = c; break; }
+          }
+          if (!drawn) return finishGame();
+          state.extraCenter = drawn;
+          logTurn({ type: "extraStart" });
+          busy = false;
+          render();
+          maybeCpu(gen);
+          return;
+        } else {
+          state.discardCount += 2;
+          state.center = null;
+          state.extraCenter = null;
+          state.extraTurn = false;
+          if (!state.deck.length) return finishGame();
+          state.center = state.deck.pop();
+          resetFlags();
+          state.prevGain = null;
+          resetTurnLog();
+          logTurn({ type: "allPassRefill" });
+          busy = false;
+          render();
+          maybeCpu(gen);
+          return;
+        }
+      }
+      busy = false;
+      render();
+      maybeCpu(gen);
+    } else {
+      const nextIdx = (pIdx + 1) % state.players.length;
+      if (nextIdx === state.markerIdx) {
+        if (!state.turnHasStarterPass && state.lastPlayed.playerIdx !== state.markerIdx && !state.players[state.markerIdx].passed) {
+          state.privilege = true;
+          state.turnIdx = state.markerIdx;
+          selectedIdx = null;
+          busy = false;
+          render();
+          maybeCpu(gen);
+        } else {
+          await resolveWin(gen);
+        }
+      } else {
+        state.turnIdx = nextIdx;
+        selectedIdx = null;
+        busy = false;
+        render();
+        maybeCpu(gen);
+      }
+    }
+  }
+
+  function dealOneEach() {
+    const targets = state.players.filter((p) => p.hand.length < 4);
+    if (!targets.length || state.deck.length < targets.length) return;
+    for (let i = 0; i < state.players.length; i++) {
+      const p = state.players[(state.dealerIdx + i) % state.players.length];
+      if (p.hand.length < 4) p.hand.push(state.deck.pop());
+    }
+    logTurn({ type: "deal" });
+  }
+
+  function resetFlags() {
+    state.lastPlayed = null;
+    state.slotOwner = null;
+    state.privilege = false;
+    state.turnHasStarterPass = false;
+    for (const p of state.players) p.passed = false;
+  }
+
+  async function resolveWin(gen) {
+    if (gen !== gameGen || ended || !state) return;
+    let winnerIdx = state.lastPlayed ? state.lastPlayed.playerIdx : state.markerIdx;
+    const cards = [];
+    if (state.center) cards.push(state.center);
+    if (state.extraCenter) cards.push(state.extraCenter);
+
+    const w = state.players[winnerIdx];
+    const gainedLabels = [];
+
+    if (state.slotOwner && (isVertSlot() || isHorzSlot())) {
+      winnerIdx = state.slotOwner.playerIdx;
+      const dirs = state.slotOwner.axis === "v" ? ["up", "down"] : ["left", "right"];
+      for (const d of dirs) {
+        cards.push(...state.cols[d]);
+        state.cols[d] = [];
+      }
+      const sw = state.players[winnerIdx];
+      for (const c of cards) {
+        if (!sw.got.has(c.v)) {
+          sw.got.add(c.v);
+          gainedLabels.push(valLabel(c.v));
+        } else {
+          state.discardCount++;
+        }
+      }
+      state.prevGain = { playerIdx: winnerIdx, labels: gainedLabels };
+      state.center = null;
+      state.extraCenter = null;
+      state.extraTurn = false;
+      if (sw.got.size >= 13) return finishGame();
+      if (!state.deck.length) return finishGame();
+      state.center = state.deck.pop();
+      for (const d of dirs) {
+        if (!state.deck.length) return finishGame();
+        state.cols[d].push(state.deck.pop());
+      }
+    } else {
+      for (const c of cards) {
+        if (!w.got.has(c.v)) {
+          w.got.add(c.v);
+          gainedLabels.push(valLabel(c.v));
+        } else {
+          state.discardCount++;
+        }
+      }
+      state.prevGain = { playerIdx: winnerIdx, labels: gainedLabels };
+      state.center = null;
+      state.extraCenter = null;
+      state.extraTurn = false;
+      if (w.got.size >= 13) return finishGame();
+      if (!state.deck.length) return finishGame();
+      state.center = state.deck.pop();
+    }
+
+    state.markerIdx = (state.markerIdx + 1) % state.players.length;
+    if (state.markerIdx === state.dealerIdx) {
+      dealOneEach();
+    }
+
+    resetFlags();
+    state.turnIdx = state.markerIdx;
+    selectedIdx = null;
+    resetTurnLog();
+    logTurn({ type: "newTurn", playerIdx: state.turnIdx });
+    busy = false;
+    render();
+    maybeCpu(gen);
+  }
+
+  function maybeCpu(gen) {
+    if (ended || !state || gen !== gameGen || state.turnIdx === 0) return;
+    const pIdx = state.turnIdx;
+    setTimeout(async () => {
+      if (ended || busy || gen !== gameGen || state.turnIdx !== pIdx) return;
+      const moves = getMoves(pIdx);
+      if (!moves.length) return doPass(pIdx, gen);
+      const m = moves[0];
+      await playCard(pIdx, m.hIdx, m.dir, m.type, gen);
+    }, 950);
+  }
+
+  function renderEndResult() {
+    if (!state) return;
+    const t = T();
+    const max = Math.max(...state.players.map((p) => p.got.size));
+    const winners = state.players.filter((p) => p.got.size === max);
+    const names = winners.map((w) => playerName(w.id)).join(lang === "ja" ? "・" : " & ");
+    const headline = winners.length > 1 ? t.drawWin(names) : t.win(names);
+    const listHTML = state.players
+      .map((p) => `<div>${playerName(p.id)}: ${p.got.size} / 13</div>`)
+      .join("");
+    $("endResult").innerHTML = `<p><strong>${headline}</strong></p><div style="margin-top:8px;">${listHTML}</div>`;
+  }
+
+  function finishGame() {
+    if (ended) return;
+    ended = true;
+    busy = false;
+    selectedIdx = null;
+    renderEndResult();
+    $("endBanner").classList.add("open");
+  }
+
+  const setLang = (nextLang) => {
+    lang = nextLang;
+    document.documentElement.lang = nextLang;
+    applyLangUI();
+  };
+
+  $("btnTopJA").onclick = () => setLang("ja");
+  $("btnTopEN").onclick = () => setLang("en");
+  $("btnStartJA").onclick = () => setLang("ja");
+  $("btnStartEN").onclick = () => setLang("en");
+
+  $("btnBeginGame").onclick = startGame;
+  $("btnStart").onclick = startGame;
+  $("btnRestart").onclick = startGame;
+  $("btnFinishToStart").onclick = () => {
+    gameGen += 1;
+    ended = true;
+    busy = false;
+    selectedIdx = null;
+    $("endBanner").classList.remove("open");
+    $("startModal").classList.add("open");
+  };
+  applyLangUI();
+})();
+</script>
+</body>
+</html>

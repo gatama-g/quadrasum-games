@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>QuadraSum Solitaire</title>
+<style>
+  :root {
+    --bg: #153829;
+    --bg-dark: #0d241a;
+    --card-bg: #f1efe9;
+    --red: #c62828;
+    --black: #1c1c1c;
+    --accent: #f5b942;
+    --card-w: clamp(46px, 6vw, 64px);
+    --card-h: calc(var(--card-w) * 1.4);
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at center, #1d4d38 0%, var(--bg) 65%, var(--bg-dark) 100%);
+    color: #f3f6f4;
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  }
+  #app { width: 100%; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+  #topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 12px; background: rgba(0,0,0,0.38); gap: 8px; flex-wrap: wrap;
+  }
+  .controls { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  button {
+    font-size: 13px; padding: 4px 10px; border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.28); background: #2b634b; color: #fff; cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: #161616; font-weight: 700; }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  #table { position: relative; width: 100%; height: 100%; }
+
+  #sideLeft {
+    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    width: clamp(150px, 21vw, 230px); display: flex; flex-direction: column; gap: 8px; z-index: 20;
+  }
+  .panel {
+    background: rgba(0,0,0,0.44); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 4px; padding: 8px 10px; font-size: 13px; line-height: 1.45;
+  }
+  #logBox { min-height: 110px; max-height: 210px; overflow-y: auto; font-size: 12px; }
+
+  #gotPanel {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    width: clamp(128px, 17vw, 190px);
+    background: rgba(0,0,0,0.44); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 4px; padding: 8px 10px; z-index: 20;
+  }
+  .got-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
+  .got-chip {
+    text-align: center; padding: 3px 0; border-radius: 3px; font-size: 12px; font-weight: 700;
+    background: rgba(255,255,255,0.12); color: #9db3a8;
+  }
+  .got-chip.on { background: #3be07e; color: #102419; }
+
+  #centerField {
+    position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%);
+    width: calc(var(--card-w) * 5.2); height: calc(var(--card-h) * 3.8);
+  }
+  .col-slot {
+    position: absolute; display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+  }
+  .col-slot[data-dir="up"]    { top: 0; left: 50%; transform: translateX(-50%); flex-direction: column; }
+  .col-slot[data-dir="down"]  { bottom: 0; left: 50%; transform: translateX(-50%); flex-direction: column-reverse; }
+  .col-slot[data-dir="left"]  { left: 0; top: 50%; transform: translateY(-50%); flex-direction: row; }
+  .col-slot[data-dir="right"] { right: 0; top: 50%; transform: translateY(-50%); flex-direction: row-reverse; }
+  .afterimage {
+    font-size: 10px; background: rgba(255,255,255,0.16); border: 1px dashed rgba(255,255,255,0.5);
+    padding: 1px 5px; border-radius: 2px; white-space: nowrap;
+  }
+  #centerCards {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: var(--card-w); height: var(--card-h);
+  }
+  .extra-rot { position: absolute; inset: 0; transform: rotate(90deg); opacity: 0.92; }
+
+  .card {
+    width: var(--card-w); height: var(--card-h); background: var(--card-bg); color: var(--black);
+    border: 1px solid #222; border-radius: 2px; display: flex; flex-direction: column;
+    justify-content: space-between; padding: 3px; font-weight: 500; flex-shrink: 0;
+  }
+  .card.red { color: var(--red); }
+  .card.selected { transform: translateY(-8px); box-shadow: 0 0 0 2px var(--accent); }
+  .card-mid { text-align: center; font-size: calc(var(--card-w) * 0.4); line-height: 1; }
+  .card-corner { font-size: calc(var(--card-w) * 0.22); line-height: 1; }
+  .card-corner.bot { text-align: right; transform: rotate(180deg); }
+
+  #handArea {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 6px 12px 10px; background: rgba(0,0,0,0.25); flex-wrap: wrap;
+  }
+  #handCards { display: flex; gap: 6px; }
+  #handCards .card { cursor: pointer; }
+
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.74); display: none;
+    align-items: center; justify-content: center; z-index: 60; padding: 12px;
+  }
+  .modal.open { display: flex; }
+  .modal-box {
+    background: #18382a; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px;
+    padding: 20px 24px; width: min(560px, 95vw); max-height: 88dvh; overflow-y: auto;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+  /* 捨て札置き場：同サイズ・横ずらし・2列折り返し */
+  .discard-rows { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+  .discard-row { display: flex; align-items: center; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .discard-row .card { margin-left: calc(var(--card-w) * -0.45); }
+  .discard-row .card:first-child { margin-left: 0; }
+
+  @media (max-width: 720px) {
+    #sideLeft { left: 6px; top: auto; bottom: 8px; transform: none; width: 132px; }
+    #logBox { min-height: 64px; max-height: 92px; font-size: 11px; }
+    #gotPanel { right: 6px; top: 6px; transform: none; width: 118px; padding: 6px; }
+    #centerField { top: 48%; transform: translate(-50%, -50%) scale(0.84); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <strong>QuadraSum Solitaire</strong>
+    <div class="controls">
+      <button id="btnDiscard"><span id="lblDiscardBtn">捨て札置き場</span> (<span id="discardCount">0</span>)</button>
+      <button id="btnReset" class="primary" id="lblReset">リセット</button>
+    </div>
+  </div>
+
+  <div id="table">
+    <div id="sideLeft">
+      <div class="panel">
+        <div id="modeText">通常チャンス</div>
+        <div id="pileText">山札: 0枚</div>
+      </div>
+      <div class="panel" id="logBox"></div>
+    </div>
+
+    <div id="centerField">
+      <div class="col-slot" data-dir="up" id="col-up"></div>
+      <div class="col-slot" data-dir="down" id="col-down"></div>
+      <div class="col-slot" data-dir="left" id="col-left"></div>
+      <div class="col-slot" data-dir="right" id="col-right"></div>
+      <div id="centerCards"></div>
+    </div>
+
+    <div id="gotPanel">
+      <div style="font-size:13px;font-weight:700;"><span id="lblGot">獲得札</span>: <span id="gotCount">0</span> / 13</div>
+      <div class="got-grid" id="gotGrid"></div>
+    </div>
+  </div>
+
+  <div id="handArea">
+    <div id="handCards"></div>
+    <button id="btnExtra">追加チャンスへ</button>
+    <button id="btnSlotVert">縦スロット(2枚)</button>
+    <button id="btnSlotHorz">横スロット(2枚)</button>
+    <button id="btnGiveUp">終了する</button>
+  </div>
+</div>
+
+<!-- スタート画面 -->
+<div class="modal open" id="startModal">
+  <div class="modal-box" style="text-align:center;">
+    <h2 style="margin:0 0 8px;color:#f5b942;">QuadraSum Solitaire</h2>
+    <p id="startSub" style="margin:0 0 14px;font-size:14px;color:#dce8e2;">1人用・計算パズル</p>
+    <div style="margin-bottom:12px;">
+      <button id="btnLangJA">日本語</button>
+      <button id="btnLangEN">English</button>
+    </div>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;margin-bottom:16px;">
+      <input type="checkbox" id="optTwoSlot" />
+      <span id="lblOptTwoSlot">オプション：2枚スロットを有効にする</span>
+    </label>
+    <div>
+      <button id="btnStartGame" class="primary" style="font-size:15px;padding:8px 22px;">ゲームを始める</button>
+    </div>
+  </div>
+</div>
+
+<!-- 捨て札置き場モーダル -->
+<div class="modal" id="discardModal">
+  <div class="modal-box">
+    <h3 id="discardTitle" style="margin:0 0 6px;color:#f5b942;">捨て札置き場</h3>
+    <div id="discardEmpty" style="font-size:13px;color:#b8ccc2;">捨て札はありません。</div>
+    <div class="discard-rows" id="discardRows"></div>
+    <div class="modal-actions">
+      <button id="btnCloseDiscard" class="primary">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 終了画面 -->
+<div class="modal" id="endModal">
+  <div class="modal-box">
+    <h3 id="endTitle" style="margin:0 0 8px;color:#f5b942;"></h3>
+    <div id="endBody" style="font-size:14px;line-height:1.6;"></div>
+    <div class="modal-actions">
+      <button id="btnFinishToStart">ゲーム終了</button>
+      <button id="btnAgain" class="primary">もう一度</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SUITS = [{ s:"♠", r:false }, { s:"♥", r:true }, { s:"♦", r:true }, { s:"♣", r:false }];
+  const DIRS = ["up", "right", "down", "left"];
+  const valLabel = (v) => (v===1?"A":v===11?"J":v===12?"Q":v===13?"K":String(v));
+
+  const I18N = {
+    ja: {
+      startSub: "1人用・計算パズル",
+      optTwoSlot: "オプション：2枚スロットを有効にする",
+      startBtn: "ゲームを始める",
+      reset: "リセット",
+      discardBtn: "捨て札置き場",
+      discardTitle: "捨て札置き場",
+      discardEmpty: "捨て札はありません。",
+      close: "閉じる",
+      got: "獲得札",
+      normalMode: "通常チャンス",
+      extraMode: "追加チャンス中",
+      deck: (n) => `山札: ${n}枚`,
+      extraBtn: "追加チャンスへ",
+      slotV: "縦スロット(2枚)",
+      slotH: "横スロット(2枚)",
+      giveUp: "終了する",
+      finishToStart: "ゲーム終了",
+      again: "もう一度",
+      winTitle: "クリア！",
+      loseTitle: "ゲームオーバー",
+      winReason: "A〜Kの13種類を揃えました！",
+      giveUpReason: "途中で終了しました。",
+      noCenterRefill: "新しい中央札を補充できません。",
+      noSlotRefill: "スロット後の3枚補充に山札が足りません。",
+      noHandDeck: "手札と山札が尽きました。",
+      noExtraCard: "追加チャンス用のカードを引けません。",
+      cantPlayCol: "その列には出せません",
+      startLog: "ゲーム開始",
+      redraw: (v) => `同数(${v})のため引き直し`,
+      extraLog: (v) => `追加チャンス: ${v}を重ねました`,
+      slotLog: (v) => `スロット成立(${v})！`,
+      twoSlotLog: (v) => `2枚スロット(${v})成立！`,
+      calcLog: (v, d) => `${v}を${d}へ出して獲得`,
+      summary: (got, disc, deck, s) =>
+        `<div>獲得種類: <strong>${got} / 13</strong></div>` +
+        `<div>捨て札: ${disc}枚 / 残り山札: ${deck}枚</div>` +
+        `<div>手数: ${s.turns} / スロット: ${s.slots}（うち2枚: ${s.twoCardSlots}）/ 追加挑戦: ${s.extras}</div>`
+    },
+    en: {
+      startSub: "Solo Arithmetic Puzzle",
+      optTwoSlot: "Option: Enable Two-Card Slot",
+      startBtn: "Start Game",
+      reset: "Reset",
+      discardBtn: "Discard Pile",
+      discardTitle: "Discard Pile",
+      discardEmpty: "No discarded cards.",
+      close: "Close",
+      got: "Captured",
+      normalMode: "Normal Chance",
+      extraMode: "Extra Chance",
+      deck: (n) => `Deck: ${n}`,
+      extraBtn: "Extra Chance",
+      slotV: "Vert Slot (2)",
+      slotH: "Horz Slot (2)",
+      giveUp: "End",
+      finishToStart: "Exit to Title",
+      again: "Play Again",
+      winTitle: "Cleared!",
+      loseTitle: "Game Over",
+      winReason: "Collected all 13 ranks (A–K)!",
+      giveUpReason: "Ended mid-game.",
+      noCenterRefill: "Cannot refill Center Card.",
+      noSlotRefill: "Not enough cards to refill 3 spaces after Slot.",
+      noHandDeck: "No cards left in hand or deck.",
+      noExtraCard: "Cannot draw an Extra Chance card.",
+      cantPlayCol: "Invalid column for this card",
+      startLog: "Game started",
+      redraw: (v) => `Redrew duplicate (${v})`,
+      extraLog: (v) => `Extra Chance: placed ${v}`,
+      slotLog: (v) => `Slot completed (${v})!`,
+      twoSlotLog: (v) => `2-Card Slot (${v})!`,
+      calcLog: (v, d) => `Captured with ${v} on ${d}`,
+      summary: (got, disc, deck, s) =>
+        `<div>Ranks: <strong>${got} / 13</strong></div>` +
+        `<div>Discard: ${disc} / Deck: ${deck}</div>` +
+        `<div>Moves: ${s.turns} / Slots: ${s.slots} (2-card: ${s.twoCardSlots}) / Extras: ${s.extras}</div>`
+    }
+  };
+
+  let lang = "ja";
+  let state = null;
+  let selected = [];
+  let logs = [];
+  const $ = (id) => document.getElementById(id);
+  const T = () => I18N[lang];
+
+  function applyLangUI() {
+    const t = T();
+    $("startSub").textContent = t.startSub;
+    $("lblOptTwoSlot").textContent = t.optTwoSlot;
+    $("btnStartGame").textContent = t.startBtn;
+    $("btnReset").textContent = t.reset;
+    $("lblDiscardBtn").textContent = t.discardBtn;
+    $("discardTitle").textContent = t.discardTitle;
+    $("discardEmpty").textContent = t.discardEmpty;
+    $("btnCloseDiscard").textContent = t.close;
+    $("lblGot").textContent = t.got;
+    $("btnExtra").textContent = t.extraBtn;
+    $("btnSlotVert").textContent = t.slotV;
+    $("btnSlotHorz").textContent = t.slotH;
+    $("btnGiveUp").textContent = t.giveUp;
+    $("btnFinishToStart").textContent = t.finishToStart;
+    $("btnAgain").textContent = t.again;
+    $("btnLangJA").classList.toggle("primary", lang === "ja");
+    $("btnLangEN").classList.toggle("primary", lang === "en");
+    if (state) render();
+  }
+
+  function addLog(msg) {
+    logs.unshift(msg);
+    logs = logs.slice(0, 12);
+    $("logBox").innerHTML = logs.map(m => `<div>${m}</div>`).join("");
+  }
+
+  function makeDeck() {
+    const d = [];
+    for (const s of SUITS) for (let v = 1; v <= 13; v++) d.push({ v, suit:s.s, red:s.r });
+    for (let i = d.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [d[i], d[j]] = [d[j], d[i]];
+    }
+    return d;
+  }
+
+  function activeCenter() { return state.extraCenter || state.center; }
+  function topCard(dir) { const c = state.cols[dir]; return c.length ? c[c.length - 1] : null; }
+  function canCalc(cv, bv, tv) { return bv + cv === tv || bv - cv === tv || cv - bv === tv; }
+
+  function startGame() {
+    $("startModal").classList.remove("open");
+    $("endModal").classList.remove("open");
+    logs = [];
+    selected = [];
+    const deck = makeDeck();
+    const center = deck.pop();
+    const cols = { up:[], right:[], down:[], left:[] };
+    for (const d of DIRS) cols[d].push(deck.pop());
+    const hand = [];
+    for (let i = 0; i < 4; i++) hand.push(deck.pop());
+
+    state = {
+      deck, discardCards: [], center, extraCenter: null, cols, hand,
+      got: new Set(), extraMode: false, ended: false, lastEnd: null,
+      stats: { turns: 0, slots: 0, twoCardSlots: 0, extras: 0 }
+    };
+    addLog(T().startLog);
+    render();
+  }
+
+  function renderCard(card, cls="") {
+    const el = document.createElement("div");
+    el.className = `card ${card.red ? "red" : ""} ${cls}`;
+    const l = valLabel(card.v);
+    el.innerHTML = `<div class="card-corner">${l}${card.suit}</div><div class="card-mid">${card.suit}</div><div class="card-corner bot">${l}${card.suit}</div>`;
+    return el;
+  }
+
+  function collectCards(cards) {
+    for (const c of cards) {
+      if (!state.got.has(c.v)) state.got.add(c.v);
+      else state.discardCards.push(c);
+    }
+    if (state.got.size >= 13) finish(true, "winReason");
+  }
+
+  function refillHand(n) {
+    for (let i = 0; i < n; i++) {
+      if (state.deck.length === 0) break;
+      state.hand.push(state.deck.pop());
+    }
+  }
+
+  function finish(win, reasonKey) {
+    state.ended = true;
+    state.lastEnd = { win, reasonKey };
+    openEndModal();
+  }
+
+  function openEndModal() {
+    if (!state || !state.lastEnd) return;
+    const t = T();
+    const { win, reasonKey } = state.lastEnd;
+    $("endTitle").textContent = win ? t.winTitle : t.loseTitle;
+    $("endBody").innerHTML =
+      `<p>${t[reasonKey]}</p>` +
+      t.summary(state.got.size, state.discardCards.length, state.deck.length, state.stats);
+    $("endModal").classList.add("open");
+  }
+
+  function onClickCol(dir) {
+    if (!state || state.ended || selected.length !== 1) return;
+    const hIdx = selected[0];
+    const card = state.hand[hIdx];
+    const c = activeCenter();
+    const top = topCard(dir);
+    if (!c || !top) return;
+
+    const isCalc = canCalc(card.v, top.v, c.v);
+    const opp = dir === "up" ? "down" : dir === "down" ? "up" : dir === "left" ? "right" : "left";
+    const isSlot = card.v === c.v && topCard(opp)?.v === c.v;
+
+    if (!isCalc && !isSlot) {
+      addLog(T().cantPlayCol);
+      return;
+    }
+
+    state.hand.splice(hIdx, 1);
+    selected = [];
+    state.cols[dir].push(card);
+    state.stats.turns++;
+
+    if (isSlot) {
+      state.stats.slots++;
+      const dirs = (dir === "up" || dir === "down") ? ["up", "down"] : ["left", "right"];
+      const bundle = [];
+      if (state.center) bundle.push(state.center);
+      if (state.extraCenter) bundle.push(state.extraCenter);
+      for (const d of dirs) { bundle.push(...state.cols[d]); state.cols[d] = []; }
+      collectCards(bundle);
+      addLog(T().slotLog(valLabel(card.v)));
+      if (state.ended) return render();
+
+      if (state.deck.length < 3) return finish(false, "noSlotRefill");
+      state.center = state.deck.pop();
+      state.extraCenter = null;
+      state.extraMode = false;
+      for (const d of dirs) state.cols[d].push(state.deck.pop());
+      refillHand(1);
+    } else {
+      const bundle = [];
+      if (state.center) bundle.push(state.center);
+      if (state.extraCenter) bundle.push(state.extraCenter);
+      collectCards(bundle);
+      addLog(T().calcLog(valLabel(card.v), dir));
+      if (state.ended) return render();
+
+      if (state.deck.length === 0) return finish(false, "noCenterRefill");
+      state.center = state.deck.pop();
+      state.extraCenter = null;
+      state.extraMode = false;
+      refillHand(1);
+    }
+
+    checkDeadEnd();
+    render();
+  }
+
+  function tryTwoCardSlot(axis) {
+    const use2 = $("optTwoSlot").checked;
+    if (!use2 || !state || state.ended || selected.length !== 2) return;
+    const c = activeCenter();
+    const [i1, i2] = selected;
+    const c1 = state.hand[i1], c2 = state.hand[i2];
+    if (!c || c1.v !== c.v || c2.v !== c.v) return;
+
+    const dirs = axis === "v" ? ["up", "down"] : ["left", "right"];
+    state.hand = state.hand.filter((_, i) => i !== i1 && i !== i2);
+    selected = [];
+    state.cols[dirs[0]].push(c1);
+    state.cols[dirs[1]].push(c2);
+    state.stats.turns++;
+    state.stats.slots++;
+    state.stats.twoCardSlots++;
+
+    const bundle = [];
+    if (state.center) bundle.push(state.center);
+    if (state.extraCenter) bundle.push(state.extraCenter);
+    for (const d of dirs) { bundle.push(...state.cols[d]); state.cols[d] = []; }
+    collectCards(bundle);
+    addLog(T().twoSlotLog(valLabel(c.v)));
+    if (state.ended) return render();
+
+    if (state.deck.length < 3) return finish(false, "noSlotRefill");
+    state.center = state.deck.pop();
+    state.extraCenter = null;
+    state.extraMode = false;
+    for (const d of dirs) state.cols[d].push(state.deck.pop());
+    refillHand(2);
+
+    checkDeadEnd();
+    render();
+  }
+
+  function checkDeadEnd() {
+    if (state.ended) return;
+    if (state.hand.length === 0 && state.deck.length === 0 && state.got.size < 13) {
+      finish(false, "noHandDeck");
+    }
+  }
+
+  function renderDiscardModal() {
+    const cards = state ? state.discardCards : [];
+    const rowsEl = $("discardRows");
+    rowsEl.innerHTML = "";
+    $("discardEmpty").style.display = cards.length === 0 ? "block" : "none";
+    if (cards.length === 0) return;
+
+    const half = Math.ceil(cards.length / 2);
+    const chunks = [cards.slice(0, half), cards.slice(half)].filter(arr => arr.length > 0);
+    for (const chunk of chunks) {
+      const row = document.createElement("div");
+      row.className = "discard-row";
+      for (const c of chunk) row.appendChild(renderCard(c));
+      rowsEl.appendChild(row);
+    }
+  }
+
+  function render() {
+    if (!state) return;
+    const t = T();
+    $("modeText").textContent = state.extraMode ? t.extraMode : t.normalMode;
+    $("pileText").textContent = t.deck(state.deck.length);
+    $("discardCount").textContent = state.discardCards.length;
+    $("gotCount").textContent = state.got.size;
+
+    const gg = $("gotGrid");
+    gg.innerHTML = "";
+    for (let v = 1; v <= 13; v++) {
+      const chip = document.createElement("div");
+      chip.className = `got-chip ${state.got.has(v) ? "on" : ""}`;
+      chip.textContent = valLabel(v);
+      gg.appendChild(chip);
+    }
+
+    const cc = $("centerCards");
+    cc.innerHTML = "";
+    if (state.center) cc.appendChild(renderCard(state.center));
+    if (state.extraCenter) cc.appendChild(renderCard(state.extraCenter, "extra-rot"));
+
+    for (const dir of DIRS) {
+      const slot = $(`col-${dir}`);
+      slot.innerHTML = "";
+      const col = state.cols[dir];
+      if (col.length) {
+        slot.appendChild(renderCard(col[col.length - 1]));
+        if (col.length >= 2) {
+          const af = document.createElement("div");
+          af.className = "afterimage";
+          af.textContent = lang === "ja" ? `他${col.length - 1}枚` : `+${col.length - 1}`;
+          slot.appendChild(af);
+        }
+      }
+      slot.onclick = () => onClickCol(dir);
+    }
+
+    const hc = $("handCards");
+    hc.innerHTML = "";
+    state.hand.forEach((card, idx) => {
+      const el = renderCard(card, selected.includes(idx) ? "selected" : "");
+      el.onclick = () => {
+        if (state.ended) return;
+        const maxSel = $("optTwoSlot").checked ? 2 : 1;
+        if (selected.includes(idx)) selected = selected.filter(x => x !== idx);
+        else if (selected.length < maxSel) selected.push(idx);
+        else selected = [idx];
+        render();
+      };
+      hc.appendChild(el);
+    });
+
+    const use2 = $("optTwoSlot").checked;
+    const c = activeCenter();
+    const can2 = use2 && selected.length === 2 && c &&
+      state.hand[selected[0]].v === c.v && state.hand[selected[1]].v === c.v;
+    $("btnSlotVert").style.display = use2 ? "inline-block" : "none";
+    $("btnSlotHorz").style.display = use2 ? "inline-block" : "none";
+    $("btnSlotVert").disabled = !can2 || state.ended;
+    $("btnSlotHorz").disabled = !can2 || state.ended;
+    $("btnExtra").disabled = state.extraMode || state.deck.length === 0 || state.ended;
+  }
+
+  $("btnLangJA").onclick = () => { lang = "ja"; applyLangUI(); };
+  $("btnLangEN").onclick = () => { lang = "en"; applyLangUI(); };
+  $("btnStartGame").onclick = startGame;
+  $("btnReset").onclick = startGame;
+  $("btnAgain").onclick = startGame;
+  $("btnFinishToStart").onclick = () => {
+    $("endModal").classList.remove("open");
+    $("startModal").classList.add("open");
+  };
+  $("btnDiscard").onclick = () => {
+    renderDiscardModal();
+    $("discardModal").classList.add("open");
+  };
+  $("btnCloseDiscard").onclick = () => $("discardModal").classList.remove("open");
+
+  $("btnExtra").onclick = () => {
+    if (!state || state.ended || state.extraMode || state.deck.length === 0) return;
+    let drawn = null;
+    while (state.deck.length > 0) {
+      const card = state.deck.pop();
+      if (state.center && card.v === state.center.v) {
+        state.discardCards.push(card);
+        addLog(T().redraw(valLabel(card.v)));
+      } else {
+        drawn = card;
+        break;
+      }
+    }
+    if (!drawn) return finish(false, "noExtraCard");
+    state.extraCenter = drawn;
+    state.extraMode = true;
+    state.stats.extras++;
+    selected = [];
+    addLog(T().extraLog(valLabel(drawn.v)));
+    render();
+  };
+
+  $("btnSlotVert").onclick = () => tryTwoCardSlot("v");
+  $("btnSlotHorz").onclick = () => tryTwoCardSlot("h");
+  $("btnGiveUp").onclick = () => finish(false, "giveUpReason");
+
+  applyLangUI();
+})();
+</script>
+</body>
+</html>
