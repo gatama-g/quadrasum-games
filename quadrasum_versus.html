@@ -379,26 +379,21 @@
     padding: 1px 4px;
   }
 
-  /* ログ枠：2列表示にして1ターン分を見やすく収める */
-  /* ログ枠：1列に戻し、幅を約半分にして最新表示を優先 */
+  /* ログ枠：6行分を固定し、人間プレイヤー（#humanArea）の直前へ */
   #logBox {
     order: 4;
     position: static;
-    display: block;
-    width: 52%;
-    max-width: 52%;
-    height: 112px !important;
-    min-height: 112px !important;
-    max-height: 112px !important;
-    flex: 0 0 112px;
+    width: 100%;
+    height: 102px !important;
+    min-height: 102px !important;
+    max-height: 102px !important;
+    flex: 0 0 102px;
     padding: 4px 7px;
-    font-size: 10px;
+    font-size: 10.5px;
     line-height: 1.25;
     overflow-y: auto;
-    overflow-x: hidden;
     box-sizing: border-box;
     margin-top: auto;
-    margin-right: auto; /* 左寄せ。右寄せにしたい場合は margin-left: auto; */
   }
   .prev-gain {
     font-size: 10px;
@@ -667,7 +662,6 @@
       : "";
     const body = state.logs.map((e) => `<div>${formatLogEntry(e)}</div>`).join("");
     $("logBox").innerHTML = prev + body;
-    box.scrollTop = box.scrollHeight;
   }
 
   function logTurn(entry) {
