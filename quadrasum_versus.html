@@ -379,7 +379,7 @@
     padding: 1px 4px;
   }
 
-  /* ログ枠：6行分を固定し、人間プレイヤー（#humanArea）の直前へ */
+  /* ログ枠：2列表示にして1ターン分を見やすく収める */
   #logBox {
     order: 4;
     position: static;
@@ -389,13 +389,21 @@
     max-height: 102px !important;
     flex: 0 0 102px;
     padding: 4px 7px;
-    font-size: 10.5px;
+    font-size: 10px;
     line-height: 1.25;
     overflow-y: auto;
     box-sizing: border-box;
     margin-top: auto;
+
+    /* ここが2列表示の指定 */
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+    row-gap: 2px;
+    align-content: start;
   }
   .prev-gain {
+    grid-column: 1 / -1; /* 前回の獲得行だけは横幅いっぱいにする */
     font-size: 10px;
     padding-bottom: 2px;
     margin-bottom: 2px;
