@@ -289,8 +289,8 @@
   }
   @media (max-width: 640px) {
   :root {
-    /* 場のカードを少し大きめに確保（必要に応じて 56px 付近で微調整） */
-    --card-w: clamp(44px, 12.5vw, 56px);
+    /* 「他○枚」と6行ログを両立するバランス */
+    --card-w: clamp(42px, 11.8vw, 54px);
   }
 
   #table {
@@ -303,6 +303,7 @@
 
   /* 4人プレイ時：CPU1・CPU2を左寄り、CPU3を右端へ */
   #cpuArea {
+    order: 1;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(72px, 0.9fr);
     gap: 4px;
@@ -327,66 +328,72 @@
     height: 15px;
   }
 
-  /* ターン表示・山札/捨て札を細い1行帯に */
+  /* #sidePanelを透過させて、ステータス帯とログ枠を別々の位置へ */
   #sidePanel {
+    display: contents;
     position: static;
     transform: none;
     width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px;
-    z-index: 5;
-    order: 2;
-    flex-shrink: 0;
   }
+
+  /* 通常ターン/手番・山札/捨て札：CPUのすぐ下（場から離す） */
   #statusBox,
   #pileTextBox {
-    flex: 1 1 140px;
-    padding: 3px 6px;
+    order: 2;
+    position: static;
+    width: 100%;
+    padding: 3px 7px;
     font-size: 11px;
-    min-width: 0;
+    line-height: 1.25;
+    flex-shrink: 0;
+  }
+  #pileTextBox {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
   }
   #slotChance {
     font-size: 10px;
     margin-top: 2px;
   }
 
-  /* 四方札・中央札：距離を詰めてカードサイズを優先、高さ変動を防止 */
+  /* 四方札・中央札：「他○枚」の余白を確保 */
   #centerField {
+    order: 3;
     position: relative;
     left: auto;
     top: auto;
     transform: none;
-    margin: 0 auto;
-    width: calc(var(--card-w) * 4.75);
-    height: calc(var(--card-h) * 3.05);
-    flex: 0 0 auto;
-    order: 1;
+    margin: 2px auto;
+    width: calc(var(--card-w) * 5.0);
+    height: calc(var(--card-h) * 3.55);
+    flex: 1 1 auto;
+    min-height: calc(var(--card-h) * 3.25);
     z-index: 10;
   }
   .col-slot {
-    gap: 2px;
+    gap: 3px;
   }
-  .col-slot[data-dir="up"] {
-    top: 2px;
-  }
-  .col-slot[data-dir="down"] {
-    bottom: 2px;
+  .afterimage {
+    font-size: 9px;
+    padding: 1px 4px;
   }
 
-  /* ログ枠：最初から4行分を固定確保し、増減しても場が動かないようにする */
+  /* ログ枠：6行分を固定し、人間プレイヤー（#humanArea）の直前へ */
   #logBox {
-    order: 3;
+    order: 4;
+    position: static;
     width: 100%;
-    height: 4.9em;
-    min-height: 4.9em;
-    max-height: 4.9em;
-    flex: 0 0 auto;
+    height: 102px !important;
+    min-height: 102px !important;
+    max-height: 102px !important;
+    flex: 0 0 102px;
     padding: 4px 7px;
-    font-size: 11px;
-    line-height: 1.22;
+    font-size: 10.5px;
+    line-height: 1.25;
     overflow-y: auto;
     box-sizing: border-box;
+    margin-top: auto;
   }
   .prev-gain {
     font-size: 10px;
@@ -395,6 +402,7 @@
   }
 
   #humanArea {
+    order: 5;
     padding: 4px 8px 8px;
     gap: 8px;
     flex-shrink: 0;
