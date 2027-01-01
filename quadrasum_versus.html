@@ -915,6 +915,13 @@
     await doPass(0, gameGen);
   };
 
+  // パスした人を飛ばして次の番を決める
+  function nextActive(pIdx) {
+    let i = (pIdx + 1) % state.players.length;
+    while (i !== state.markerIdx && state.players[i].passed) i = (i + 1) % state.players.length;
+    return i;
+  }
+
   async function playCard(pIdx, hIdx, dir, type, gen) {
     if (gen !== gameGen || ended || !state) return;
     if (state.turnHasStarterPass) {
@@ -931,8 +938,8 @@
       logTurn({ type: "slot", playerIdx: pIdx, val: valLabel(card.v) });
     } else {
       if (state.slotOwner) {
-        if (state.slotOwner.axis === "v" && !isVertSlot()) state.slotOwner = null;
-        if (state.slotOwner.axis === "h" && !isHorzSlot()) state.slotOwner = null;
+        const stillSlot = state.slotOwner.axis === "v" ? isVertSlot() : isHorzSlot();
+        if (!stillSlot) state.slotOwner = null;
       }
       logTurn({ type: "play", playerIdx: pIdx, val: valLabel(card.v), dir });
     }
@@ -947,7 +954,7 @@
       return;
     }
 
-    const nextIdx = (pIdx + 1) % state.players.length;
+    const nextIdx = nextActive(pIdx);
     if (nextIdx === state.markerIdx) {
       if (state.lastPlayed.playerIdx !== state.markerIdx && !state.players[state.markerIdx].passed) {
         state.privilege = true;
@@ -983,7 +990,6 @@
 
     if (!state.lastPlayed) {
       p.passed = true;
-      state.turnHasStarterPass = true;
       state.markerIdx = (state.markerIdx + 1) % state.players.length;
       state.turnIdx = state.markerIdx;
       selectedIdx = null;
@@ -1030,7 +1036,7 @@
       render();
       maybeCpu(gen);
     } else {
-      const nextIdx = (pIdx + 1) % state.players.length;
+      const nextIdx = nextActive(pIdx);
       if (nextIdx === state.markerIdx) {
         if (!state.turnHasStarterPass && state.lastPlayed.playerIdx !== state.markerIdx && !state.players[state.markerIdx].passed) {
           state.privilege = true;
